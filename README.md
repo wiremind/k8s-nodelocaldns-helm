@@ -22,3 +22,13 @@ More details about the chart and it's configuration can be found [here](charts/n
 helm repo add k8s-nodelocaldns-helm https://lablabs.github.io/k8s-nodelocaldns-helm/
 helm install k8s-nodelocaldns-helm/node-local-dns
 ```
+
+This fork also publishes each version to
+`oci://ghcr.io/wiremind/k8s-nodelocaldns-helm/node-local-dns`, signed with
+cosign keyless:
+
+```console
+cosign verify ghcr.io/wiremind/k8s-nodelocaldns-helm/node-local-dns:<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/wiremind/k8s-nodelocaldns-helm/\.github/workflows/release\.yaml@refs/heads/main$'
+```

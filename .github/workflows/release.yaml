@@ -37,3 +37,51 @@ jobs:
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_SKIP_EXISTING: true
+
+  # The same chart version as an OCI artifact, signed with cosign keyless:
+  # Flux's OCIRepository verifies it (spec.verify). A version already in the
+  # registry is left as is.
+  oci:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # helm push to ghcr.io
+      id-token: write # cosign keyless signing (Sigstore Fulcio certificate)
+    env:
+      CHART: charts/node-local-dns
+      REPOSITORY: ghcr.io/${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+
+      - name: Log in to ghcr.io
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.GITHUB_TOKEN }}" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push the chart
+        id: push
+        shell: bash
+        run: |
+          set -o pipefail
+          version=$(sed -n 's/^version: *//p' "$CHART/Chart.yaml")
+          if helm show chart "oci://$REPOSITORY/node-local-dns" --version "$version" > /dev/null 2>&1; then
+            echo "node-local-dns $version is already in $REPOSITORY"
+            exit 0
+          fi
+          helm package "$CHART" --destination "$RUNNER_TEMP"
+          helm push "$RUNNER_TEMP/node-local-dns-$version.tgz" "oci://$REPOSITORY" 2>&1 | tee "$RUNNER_TEMP/push.log"
+          digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")
+          [[ "$digest" == sha256:* ]] || { echo "::error::no chart digest in helm push output"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the chart (cosign, keyless)
+        if: steps.push.outputs.digest != ''
+        run: cosign sign --yes "$REPOSITORY/node-local-dns@${{ steps.push.outputs.digest }}"
