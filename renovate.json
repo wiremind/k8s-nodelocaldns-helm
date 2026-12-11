@@ -5,7 +5,8 @@
     ":disableRateLimiting"
   ],
   "enabledManagers": [
-    "helm-values"
+    "helm-values",
+    "github-actions"
   ],
   "helm-values": {
     "managerFilePatterns": [
