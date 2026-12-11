@@ -8,6 +8,10 @@ on:
     paths:
       - 'charts/node-local-dns/**'
 
+# The org default GITHUB_TOKEN is read-only. chart-releaser pushes gh-pages and creates releases.
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ubuntu-latest
